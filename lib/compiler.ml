@@ -1,4 +1,4 @@
-open Core_kernel
+open Core
 open Ksexp
 open MyUtil
 
@@ -119,6 +119,12 @@ let rec compile sexp =
   | Bool _  
   | String _
     -> [OpPush (VValue sexp)]
+  | Symbol sym
+    when String.equal sym "true"
+    -> [OpPush (VValue (Float 0.)); OpPush (VValue (Float 0.)); OpEq]
+  | Symbol sym
+    when String.equal sym "false"
+    -> [OpPush (VValue (Float 0.)); OpPush (VValue (Float 1.)); OpEq]
   | Symbol sym
     -> [OpGetVar sym]
   | List (Symbol x :: xs) when String.equal x "def-var" ->
@@ -284,6 +290,12 @@ let rec compile sexp =
       List.append expr_ins [OpSetVar var_name]
     else
       fail_invalid ~msg:(Some x)
+  | List (Symbol x :: xs)
+    when String.equal x "true" && List.is_empty xs
+    -> [OpPush (VValue (Float 0.)); OpPush (VValue (Float 0.)); OpEq]
+  | List (Symbol x :: xs)
+    when String.equal x "false" && List.is_empty xs
+    -> [OpPush (VValue (Float 0.)); OpPush (VValue (Float 1.)); OpEq]
   | List (Symbol x :: xs) ->
     let t1 = List.map ~f:compile xs |> List.concat in
     let t2 =

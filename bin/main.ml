@@ -37,4 +37,4 @@ let command =
       | Some fn -> fun () -> run_with_file fn
       | None -> fun () -> ())
 
-let () = Command.run command 
+let () = Command_unix.run command 
