@@ -44,6 +44,8 @@ and opCode =
   | OpMakeList of int
   | OpSetArgFrom of string * int
   | OpDumpEnv
+  | OpJumpIfFalseRel of int
+  | OpCallBuiltin of int * int
 [@@deriving show, eq, ord]
 
 let vmValue_kind = (function 
@@ -81,7 +83,9 @@ let opCode_kind = (function
     | OpBranch _ -> 27
     | OpMakeList _ -> 28
     | OpSetArgFrom _ -> 29
-    | OpDumpEnv -> 30) >> Int64.of_int
+    | OpDumpEnv -> 30
+    | OpJumpIfFalseRel _ -> 31
+    | OpCallBuiltin _ -> 32) >> Int64.of_int
 
 let opCode_width (_: opCode) = 1
 
@@ -110,6 +114,8 @@ let fail_invalid ?(msg=None) =
   | Some t -> Printf.sprintf "invalid source code given - %s" t
 
 let compile_debug = false
+let builtin_print = 0
+let builtin_println = 1
 
 let rec compile sexp =
   if compile_debug then
@@ -149,72 +155,17 @@ let rec compile sexp =
           function
           | Symbol t -> t
           | _ -> fail_invalid ~msg:(Some "def-fun<3>")) e2 in
-      let func_body =
-        List.slice xs 2 0
-        |> (List.map ~f:compile >> List.concat) 
-      in
-      let lvars = ref [] in
-      let func_body' =
-        let is_OpSetVar = function
-          | OpSetVar _ -> true
-          | _ -> false
-        and is_OpVarDef = function
-          | OpVarDef _ -> true
-          | _ -> false in
-        List.map ~f:(fun op ->
-            match op with
-            | OpVarDef var_name
-            | OpGetVar var_name
-            | OpSetVar var_name ->
-              let arg_names = List.rev arg_names in
-              let found = List.findi ~f:(fun _ e -> String.equal e var_name) arg_names in
-              let arg_names_len = List.length arg_names in
-              begin match found with
-                | None ->
-                  if is_OpVarDef op || is_OpSetVar op then
-                    let lvar_idx_1 =
-                      if is_OpVarDef op then begin
-                        list_add_ref lvars var_name;
-                        Some (List.length !lvars - 1)
-                      end else begin
-                        List.findi ~f:(fun _ lvar_name -> String.equal var_name lvar_name) !lvars |> function
-                        | None -> None
-                        | Some (i, _) -> Some i
-                      end in
-                    match lvar_idx_1 with
-                    | None -> op
-                    | Some lvar_idx ->
-                      let lvar_idx' = arg_names_len + lvar_idx in 
-                      OpSetLocal lvar_idx'
-                  else
-                    let found_lvar_idx =
-                      List.findi ~f:(fun _ lvar_name -> String.equal var_name lvar_name) !lvars |> function
-                      | None -> None
-                      | Some (i, _) -> Some i in
-                    begin match found_lvar_idx with
-                      | None -> op
-                      | Some lvar_idx ->
-                        let lvar_idx' = arg_names_len + lvar_idx in
-                        OpGetLocal lvar_idx'
-                    end
-                | Some (found_idx, _) ->
-                  if is_OpVarDef op then 
-                    OpSetLocal found_idx
-                  else 
-                    OpGetLocal found_idx
-              end
-            | _ -> op) func_body in
-      let alloca_size = List.length arg_names + List.length !lvars in
-      let func_body = ref [] in
-      list_add_ref    func_body @@ OpAllocLvars alloca_size;
-      list_append_ref func_body @@ List.mapi ~f:(fun i _ -> OpSetArgLocal i) arg_names;
-      list_append_ref func_body @@ func_body';
-      if alloca_size > 0 then
-        list_add_ref func_body OpFreeVars;
-      list_add_ref func_body OpReturn;
+      let raw_body =
+        List.drop xs 2
+        |> (List.map ~f:compile >> List.concat) in
+      let arg_count = List.length arg_names in
+      let bind_args =
+        List.mapi arg_names ~f:(fun i arg_name ->
+            OpSetArgFrom (arg_name, arg_count - i - 1)) in
+      let func_body = bind_args @ raw_body @ [OpReturn] in
       let vmf = {
         func_name = func_name;
-        func_body = !func_body;
+        func_body = func_body;
         arg_names = arg_names
       } in
       [OpFuncDef vmf]
@@ -225,16 +176,15 @@ let rec compile sexp =
       let cond_ins = List.nth_exn xs 0 |> compile in
       let tBlock_ins = List.nth_exn xs 1 |> compile in
       let tBlock_len = opCodes_len tBlock_ins in
-      (* offset *)
       let offset = tBlock_len +
-                   if List.length xs = 3 (* if fBlock exists, jump offset include amount of jump ins *) then
-                     (opCode_width @@ OpJumpRel(0))
+                   if List.length xs = 3 then
+                     opCode_width (OpJumpRel 0)
                    else 0 in
-      let ret = List.append cond_ins (OpBranch offset :: tBlock_ins) in
+      let ret = cond_ins @ (OpJumpIfFalseRel offset :: tBlock_ins) in
       if List.length xs = 3 then (* exist fBlock *)
         let fBlock_ins = List.nth_exn xs 2 |> compile in
         let fBlock_len = opCodes_len fBlock_ins in
-        List.append ret @@ OpJumpRel (fBlock_len) :: fBlock_ins
+        ret @ (OpJumpRel fBlock_len :: fBlock_ins)
       else
         ret
     else
@@ -248,16 +198,13 @@ let rec compile sexp =
     if List.length xs = 2 then
       let cond_ins = List.nth_exn xs 0 |> compile
       and expr_ins = List.nth_exn xs 1 |> compile in
-      (* offset *)
-      let jmp_offset =
+      let jump_back =
         -(
-          opCodes_len expr_ins + 1 (* this jump *) +
-          opCodes_len cond_ins + 1 (* branch *)
+          opCodes_len expr_ins + opCode_width (OpJumpRel 0) +
+          opCodes_len cond_ins + opCode_width (OpJumpIfFalseRel 0)
         ) in
-      let expr_ins = expr_ins @ [OpJumpRel jmp_offset] in
-
-      let cond_with_branch = List.append cond_ins @@ [OpBranch (opCodes_len expr_ins)] in
-      List.append cond_with_branch expr_ins
+      let block_ins = expr_ins @ [OpJumpRel jump_back] in
+      cond_ins @ (OpJumpIfFalseRel (opCodes_len block_ins) :: block_ins)
     else
       fail_invalid ~msg:(Some "while")
   | List (Symbol x :: xs) when String.equal x "for" ->
@@ -267,17 +214,14 @@ let rec compile sexp =
       and cond_ins = List.nth_exn xs 1 |> compile
       and update_ins = List.nth_exn xs 2 |> compile
       and expr_ins = List.nth_exn xs 3 |> compile in
-      (* offset *)
-      let jmp_offset =
+      let jump_back =
         -(
-          opCodes_len cond_ins +
-          1 (* branch *) +
-          opCodes_len expr_ins +
-          opCodes_len update_ins +
-          1 (* jump to top *)
+          opCodes_len cond_ins + opCode_width (OpJumpIfFalseRel 0) +
+          opCodes_len expr_ins + opCodes_len update_ins +
+          opCode_width (OpJumpRel 0)
         ) in
-      let block_ins =  expr_ins @ update_ins @ [OpJumpRel jmp_offset] in
-      let cond_with_branch = List.append cond_ins [OpBranch (opCodes_len block_ins)] in
+      let block_ins = expr_ins @ update_ins @ [OpJumpRel jump_back] in
+      let cond_with_branch = cond_ins @ [OpJumpIfFalseRel (opCodes_len block_ins)] in
       init_ins @ cond_with_branch @ block_ins
     else
       fail_invalid ~msg:(Some "for")
@@ -311,6 +255,8 @@ let rec compile sexp =
       | "<=" -> [OpLeq]
       | ">" -> [OpGt]
       | ">=" -> [OpGeq]
+      | "print" -> [OpCallBuiltin (builtin_print, List.length xs)]
+      | "println" -> [OpCallBuiltin (builtin_println, List.length xs)]
       | _ -> [OpCall(x, List.length xs)] in
     List.append t1 t2
   | _ ->

@@ -76,3 +76,6 @@ and serialize_opCode op =
   | OpSetArgFrom (arg_name, arg_idx) ->
     serialize_string arg_name @ [Int64.of_int arg_idx]
   | OpDumpEnv -> []
+  | OpJumpIfFalseRel i -> [Int64.of_int i]
+  | OpCallBuiltin (builtin_id, argc) ->
+    [Int64.of_int builtin_id; Int64.of_int argc]
