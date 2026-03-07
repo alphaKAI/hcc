@@ -32,9 +32,18 @@ let rec serialize_vmValue vmv =
   | VFunc vmf ->
     let func_name = serialize_string vmf.func_name in
     let code = serialize_opCodes vmf.func_body in
+    let captures = List.map vmf.captures ~f:serialize_capture_source |> List.concat in
+    func_name
+    @ (List.length code |> Int64.of_int) :: code
+    @ [ Int64.of_int vmf.arg_count
+      ; Int64.of_int vmf.local_count
+      ; Int64.of_int (List.length vmf.captures) ]
+    @ captures
 
-    let ret = func_name @ (List.length code |> Int64.of_int) :: code @ [List.length vmf.arg_names |> Int64.of_int] in
-    ret @ List.bind ~f:serialize_string vmf.arg_names
+and serialize_capture_source src =
+  match src with
+  | CaptureFromLocal idx -> [Int64.of_int 0; Int64.of_int idx]
+  | CaptureFromCapture idx -> [Int64.of_int 1; Int64.of_int idx]
 
 and serialize_opCodes ops =
   (List.map ~f:serialize_opCode >> List.concat) ops
@@ -79,3 +88,7 @@ and serialize_opCode op =
   | OpJumpIfFalseRel i -> [Int64.of_int i]
   | OpCallBuiltin (builtin_id, argc) ->
     [Int64.of_int builtin_id; Int64.of_int argc]
+  | OpGetCapture i
+  | OpSetCapture i
+  | OpCallValue i -> [Int64.of_int i]
+  | OpMakeClosure v -> serialize_vmValue (VFunc v)
