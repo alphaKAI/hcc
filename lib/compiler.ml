@@ -23,7 +23,6 @@ and opCode =
   | OpPop
   | OpPush of vmValue
   | OpAllocLvars of int
-  | OpFreeVars
   | OpGetLocal of int
   | OpSetLocal of int
   | OpSetArgLocal of int
@@ -38,19 +37,8 @@ and opCode =
   | OpLeq
   | OpGt
   | OpGeq
-  | OpPrint
-  | OpPrintln
   | OpJumpRel of int
-  | OpFuncDef of vmFunction
-  | OpCall of string * int
   | OpReturn
-  | OpVarDef of string
-  | OpGetVar of string
-  | OpSetVar of string
-  | OpBranch of int
-  | OpMakeList of int
-  | OpSetArgFrom of string * int
-  | OpDumpEnv
   | OpJumpIfFalseRel of int
   | OpCallBuiltin of int * int
   | OpGetCapture of int
@@ -67,40 +55,28 @@ let opCode_kind = (function
     | OpPop -> 0
     | OpPush _ -> 1
     | OpAllocLvars _ -> 2
-    | OpFreeVars -> 3
-    | OpGetLocal _ -> 4
-    | OpSetLocal _ -> 5
-    | OpSetArgLocal _ -> 6
-    | OpAdd -> 7
-    | OpSub -> 8
-    | OpMul -> 9
-    | OpDiv -> 10
-    | OpMod -> 11
-    | OpEq -> 12
-    | OpNeq -> 13
-    | OpLt -> 14
-    | OpLeq -> 15
-    | OpGt -> 16
-    | OpGeq -> 17
-    | OpPrint -> 18
-    | OpPrintln -> 19
-    | OpJumpRel _ -> 20
-    | OpFuncDef _ -> 21
-    | OpCall _ -> 22
-    | OpReturn -> 23
-    | OpVarDef _ -> 24
-    | OpGetVar _ -> 25
-    | OpSetVar _ -> 26
-    | OpBranch _ -> 27
-    | OpMakeList _ -> 28
-    | OpSetArgFrom _ -> 29
-    | OpDumpEnv -> 30
-    | OpJumpIfFalseRel _ -> 31
-    | OpCallBuiltin _ -> 32
-    | OpGetCapture _ -> 33
-    | OpSetCapture _ -> 34
-    | OpMakeClosure _ -> 35
-    | OpCallValue _ -> 36) >> Int64.of_int
+    | OpGetLocal _ -> 3
+    | OpSetLocal _ -> 4
+    | OpSetArgLocal _ -> 5
+    | OpAdd -> 6
+    | OpSub -> 7
+    | OpMul -> 8
+    | OpDiv -> 9
+    | OpMod -> 10
+    | OpEq -> 11
+    | OpNeq -> 12
+    | OpLt -> 13
+    | OpLeq -> 14
+    | OpGt -> 15
+    | OpGeq -> 16
+    | OpJumpRel _ -> 17
+    | OpReturn -> 18
+    | OpJumpIfFalseRel _ -> 19
+    | OpCallBuiltin _ -> 20
+    | OpGetCapture _ -> 21
+    | OpSetCapture _ -> 22
+    | OpMakeClosure _ -> 23
+    | OpCallValue _ -> 24) >> Int64.of_int
 
 let opCode_width (_: opCode) = 1
 

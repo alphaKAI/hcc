@@ -57,7 +57,6 @@ and serialize_opCode op =
   | OpSetLocal i
   | OpSetArgLocal i ->
     [Int64.of_int i]
-  | OpFreeVars
   | OpAdd
   | OpSub
   | OpMul
@@ -68,23 +67,9 @@ and serialize_opCode op =
   | OpLt 
   | OpLeq
   | OpGt 
-  | OpGeq
-  | OpPrint
-  | OpPrintln -> []
+  | OpGeq -> []
   | OpJumpRel i -> [Int64.of_int i]
-  | OpFuncDef v -> serialize_vmValue (VFunc v)
-  | OpCall (func_name, argc) ->
-    serialize_string func_name @ [Int64.of_int argc]
   | OpReturn -> []
-  | OpVarDef var_name
-  | OpGetVar var_name
-  | OpSetVar var_name ->
-    serialize_string var_name
-  | OpBranch i
-  | OpMakeList i -> [Int64.of_int i]
-  | OpSetArgFrom (arg_name, arg_idx) ->
-    serialize_string arg_name @ [Int64.of_int arg_idx]
-  | OpDumpEnv -> []
   | OpJumpIfFalseRel i -> [Int64.of_int i]
   | OpCallBuiltin (builtin_id, argc) ->
     [Int64.of_int builtin_id; Int64.of_int argc]
