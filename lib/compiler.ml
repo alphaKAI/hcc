@@ -45,6 +45,7 @@ and opCode =
   | OpSetCapture of int
   | OpMakeClosure of vmFunction
   | OpCallValue of int
+  | OpCallSelf of int
 [@@deriving show, eq, ord]
 
 let vmValue_kind = (function
@@ -76,7 +77,8 @@ let opCode_kind = (function
     | OpGetCapture _ -> 21
     | OpSetCapture _ -> 22
     | OpMakeClosure _ -> 23
-    | OpCallValue _ -> 24) >> Int64.of_int
+    | OpCallValue _ -> 24
+    | OpCallSelf _ -> 25) >> Int64.of_int
 
 let opCode_width (_: opCode) = 1
 
@@ -103,15 +105,19 @@ type compileCtx = {
   captures: (string, int) Hashtbl.t;
   mutable next_local: int;
   mutable capture_sources: captureSource list;
+  self_name: string option;
+  self_capture_source: captureSource option;
 }
 
-let new_ctx ?(parent = None) () =
+let new_ctx ?(parent = None) ?(self_name = None) ?(self_capture_source = None) () =
   {
     parent;
     locals = Hashtbl.create (module String);
     captures = Hashtbl.create (module String);
     next_local = 0;
     capture_sources = [];
+    self_name;
+    self_capture_source;
   }
 
 let declare_local ctx name =
@@ -161,6 +167,15 @@ let store_var = function
   | LocalRef idx -> OpSetLocal idx
   | CaptureRef idx -> OpSetCapture idx
 
+let is_self_call_ref ctx name ref =
+  match ctx.self_name, ctx.self_capture_source, ref with
+  | Some self_name, Some expected_src, CaptureRef idx when String.equal name self_name ->
+    begin match List.nth ctx.capture_sources idx with
+      | Some actual_src -> [%equal: captureSource] actual_src expected_src
+      | None -> false
+    end
+  | _ -> false
+
 let rec compile_expr ctx sexp =
   if compile_debug then
     Printf.printf "sexp: %s\n" @@ show_sexpObject sexp;
@@ -193,7 +208,8 @@ let rec compile_expr ctx sexp =
       and body_expr = List.nth_exn xs 2 in
 
       let func_slot = declare_local ctx func_name in
-      let child = new_ctx ~parent:(Some ctx) () in
+      let child = new_ctx ~parent:(Some ctx) ~self_name:(Some func_name)
+          ~self_capture_source:(Some (CaptureFromLocal func_slot)) () in
       let arg_names = List.map arg_symbols ~f:(function
           | Symbol t -> t
           | _ -> fail_invalid ~msg:(Some "def-fun<arg>")
@@ -281,8 +297,12 @@ let rec compile_expr ctx sexp =
       | "print" -> args_code @ [OpCallBuiltin (builtin_print, List.length xs)]
       | "println" -> args_code @ [OpCallBuiltin (builtin_println, List.length xs)]
       | _ ->
-        let callee = [load_var @@ resolve_ref ctx x] in
-        callee @ args_code @ [OpCallValue (List.length xs)]
+        let r = resolve_ref ctx x in
+        if is_self_call_ref ctx x r then
+          args_code @ [OpCallSelf (List.length xs)]
+        else
+          let callee = [load_var r] in
+          callee @ args_code @ [OpCallValue (List.length xs)]
     end
   | _ ->
     Printf.printf "given: %s\n" @@ show_sexpObject sexp;

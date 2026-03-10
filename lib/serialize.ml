@@ -75,5 +75,6 @@ and serialize_opCode op =
     [Int64.of_int builtin_id; Int64.of_int argc]
   | OpGetCapture i
   | OpSetCapture i
-  | OpCallValue i -> [Int64.of_int i]
+  | OpCallValue i
+  | OpCallSelf i -> [Int64.of_int i]
   | OpMakeClosure v -> serialize_vmValue (VFunc v)
