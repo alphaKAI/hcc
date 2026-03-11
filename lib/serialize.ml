@@ -54,6 +54,7 @@ and serialize_opCode op =
   | OpPush v -> serialize_vmValue v
   | OpAllocLvars i
   | OpGetLocal i
+  | OpGetLocalRef i
   | OpSetLocal i
   | OpSetArgLocal i ->
     [Int64.of_int i]
@@ -67,13 +68,16 @@ and serialize_opCode op =
   | OpLt 
   | OpLeq
   | OpGt 
-  | OpGeq -> []
+  | OpGeq
+  | OpRefLoad
+  | OpRefStore -> []
   | OpJumpRel i -> [Int64.of_int i]
   | OpReturn -> []
   | OpJumpIfFalseRel i -> [Int64.of_int i]
   | OpCallBuiltin (builtin_id, argc) ->
     [Int64.of_int builtin_id; Int64.of_int argc]
   | OpGetCapture i
+  | OpGetCaptureRef i
   | OpSetCapture i
   | OpCallValue i
   | OpCallSelf i -> [Int64.of_int i]
