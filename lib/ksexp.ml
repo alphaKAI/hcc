@@ -1,4 +1,4 @@
-open Core_kernel
+open Core
 open MyUtil
 
 type sexpObject =
@@ -26,11 +26,10 @@ type parseResult = {
 }
 [@@deriving show]
 
-let symbol_chars =
-  let tmp_char_set = ref CharSet.empty in
-  String.iter "~!@#$%^&*-_=+:/?<>" ~f:(fun c -> 
-      cs_add_ref tmp_char_set c);
-  !tmp_char_set
+let symbol_chars = "~!@#$%^&*-_=+:/?<>"
+
+let is_symbol_char c =
+  String.exists symbol_chars ~f:(Char.equal c)
 
 let next_bracket code left_offset =
   let index = 0
@@ -122,7 +121,7 @@ and parse_symbol str =
   let str_len = String.length str in
 
   let rec loop i =
-    if i < str_len && (is_alpha str.[i] || CharSet.exists symbol_chars ~f:(Char.(=) str.[i])) then
+    if i < str_len && (is_alpha str.[i] || is_symbol_char str.[i]) then
       loop @@ i + 1
     else
       i in
@@ -176,7 +175,7 @@ and sexp_parseExpr code =
           parse_result = result.parse_result;
           read_len = i + result.read_len
         }
-      | c when is_alpha c || CharSet.exists ~f:(Char.(=) c) symbol_chars ->
+      | c when is_alpha c || is_symbol_char c ->
         let result = parse_symbol @@ String.slice code i 0 in
         {
           parse_result = result.parse_result;

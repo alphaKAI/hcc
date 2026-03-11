@@ -1,8 +1,4 @@
-open Core_kernel
-
-module StringSet = Set.Make(String)
-
-module CharSet = Set.Make(Char)
+open Core
 
 let ref_op op r =
   op !r
@@ -15,12 +11,6 @@ let effect_op_ref op r =
 
 let effect_op2_ref op r v =
   r := ref_op2 op r v
-
-let ss_add_ref ss value =
-  ss := StringSet.add !ss value
-
-let cs_add_ref cs value = 
-  cs := CharSet.add !cs value
 
 let list_add_ref lst value =
   lst := List.append !lst [value]
